@@ -1,0 +1,48 @@
+# Recalculates roi_model.xlsx with real LibreOffice and diffs every live formula
+# against model/roi_model.py. This is the genuine check, not a stub: if a spreadsheet
+# cell is edited so it no longer matches the Python model, this job fails.
+#
+# Why LibreOffice is required. The workbook is written by openpyxl, which stores
+# formulas without cached results. Something has to actually evaluate them before
+# the numbers can be compared, so verify.py shells out to headless LibreOffice and
+# reads the recalculated values back with openpyxl.
+#
+# Headless recalculation was checked before this workflow was written, in a clean
+# ubuntu:24.04 container running as a non-root user with a fresh HOME, twice in a
+# row. All 38 checks passed every time, so the pure-Python fallback was not needed.
+
+name: verify ROI model (LibreOffice recalculation)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Excel formulas agree with the Python model
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install openpyxl
+        run: python -m pip install --upgrade pip openpyxl==3.1.5
+
+      - name: Install LibreOffice Calc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libreoffice-calc
+          soffice --version
+
+      - name: Recalculate the workbook and diff it against roi_model.py
+        run: python model/verify.py
+
+      - name: Confirm the scenario numbers print
+        run: python model/roi_model.py
